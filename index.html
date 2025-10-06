@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de FIIs</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            color: #333;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #1e3a8a; 
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            padding: 12px;
+            border: 1px solid #ddd;
+            text-align: left;
+        }
+        th {
+            background-color: #e0f2f1; 
+            font-weight: bold;
+            color: #0d9488;
+        }
+        
+        .text-right {
+            text-align: right !important;
+        }
+        
+        .container table input[type="number"],
+        .container table .valor-total-cell,
+        .container table .rendimento-mensal-cell,
+        .container table .cotas-input {
+            text-align: right;
+        }
+
+        .total-row td {
+            font-weight: bold;
+            background-color: #d1fae5; 
+        }
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 8px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            background-color: #10b981; 
+            color: #fff;
+            border: none;
+            padding: 10px 15px;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 16px;
+            margin-top: 20px;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #059669;
+        }
+        .remove-btn {
+            background-color: #ef4444; 
+            font-size: 14px;
+            padding: 5px 10px;
+            margin: 0;
+        }
+        .remove-btn:hover {
+            background-color: #dc2626;
+        }
+        .projection-section {
+            margin-top: 30px;
+            padding: 15px;
+            background-color: #eff6ff; 
+            border: 1px solid #bfdbfe;
+            border-radius: 8px;
+        }
+        .input-group {
+            margin-bottom: 10px;
+        }
+        .warning {
+            color: #b91c1c;
+            font-weight: bold;
+            padding: 10px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Simulador de FIIs</h1>
+    <table>
+        <thead>
+            <tr>
+                <th>FII</th>
+                <th class="text-right">Cotas</th>
+                <th class="text-right">Preço da Cota (R$)</th>
+                <th class="text-right">Rendimento p/ Cota (R$)</th>
+                <th class="text-right">Valor Total</th>
+                <th class="text-right">Rendimento Mensal</th>
+                <th>Ações</th>
+            </tr>
+        </thead>
+        <tbody id="fii-table-body">
+            </tbody>
+        <tfoot>
+            <tr class="total-row">
+                <td colspan="4">Total da Carteira</td>
+                <td id="total-investido" class="text-right">R$ 0,00</td>
+                <td id="total-rendimento" class="text-right">R$ 0,00</td>
+                <td></td>
+            </tr>
+            <tr class="total-row">
+                <td colspan="3">Total de Cotas</td>
+                <td id="total-cotas-display" colspan="3" class="text-right">0</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+    <button id="add-fii-btn">Adicionar FII</button>
+
+    <div class="projection-section">
+        <h3>Projeção de Investimento (Juros Compostos)</h3>
+        <div class="input-group">
+            <label for="months-input">Número de meses de projeção:</label>
+            <input type="number" id="months-input" min="1" value="12">
+        </div>
+        <div class="input-group">
+            <label for="aporte-input">Aporte mensal (R$):</label>
+            <input type="number" id="aporte-input" min="0" step="10" value="0">
+        </div>
+
+        <p>Projeção para <span id="months-display">12</span> meses:</p>
+        <p id="proj-cotas-container">Total de cotas no final: <strong id="proj-cotas">0</strong></p>
+        <p id="proj-valor-container">Valor total do patrimônio: <strong id="proj-valor" class="text-right">R$ 0,00</strong></p>
+        <p id="proj-rendimento-container">Rendimento mensal no final: <strong id="proj-rendimento" class="text-right">R$ 0,00</strong></p>
+    </div>
+</div>
+
+<script>
+    const tableBody = document.getElementById('fii-table-body');
+    const addFiiBtn = document.getElementById('add-fii-btn');
+    const totalInvestidoElem = document.getElementById('total-investido');
+    const totalRendimentoElem = document.getElementById('total-rendimento');
+    const totalCotasDisplay = document.getElementById('total-cotas-display');
+    
+    const monthsInput = document.getElementById('months-input');
+    const monthsDisplay = document.getElementById('months-display');
+    const aporteInput = document.getElementById('aporte-input');
+    const projCotasElem = document.getElementById('proj-cotas');
+    const projValorElem = document.getElementById('proj-valor');
+    const projRendimentoElem = document.getElementById('proj-rendimento');
+
+    
+    function formatCurrency(value) {
+        
+        if (!isFinite(value) || isNaN(value)) {
+            value = 0;
+        }
+        return `R$ ${value.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+    }
+    
+    
+    function calculateProjection(totalInvestido, totalRendimento, totalCotas) {
+        let months = parseInt(monthsInput.value) || 0;
+        let aporteMensal = parseFloat(aporteInput.value) || 0;
+        
+        
+        monthsDisplay.textContent = months;
+
+        if (totalCotas === 0) {
+            
+            projCotasElem.innerHTML = '<span class="warning">Adicione FIIs para simular o crescimento.</span>';
+            projValorElem.textContent = formatCurrency(0);
+            projRendimentoElem.textContent = formatCurrency(0);
+            return;
+        }
+
+        
+        let rendimentoMedioPorCota = totalRendimento / totalCotas;
+        let precoMedioPorCota = totalInvestido / totalCotas;
+
+        let projCotas = totalCotas;
+        let projRendimentoAcumulado = totalRendimento;
+        
+        
+        for (let i = 0; i < months; i++) {
+            
+            let rendimentoMes = projCotas * rendimentoMedioPorCota; 
+
+            
+            let valorInvestir = rendimentoMes + aporteMensal; 
+            
+            
+            let novasCotas = precoMedioPorCota > 0 ? Math.floor(valorInvestir / precoMedioPorCota) : 0;
+            
+           
+            projCotas += novasCotas; 
+            
+            
+            projRendimentoAcumulado = projCotas * rendimentoMedioPorCota;
+        }
+        
+        let projValor = projCotas * precoMedioPorCota;
+
+        
+        projCotasElem.textContent = Math.floor(projCotas).toLocaleString('pt-BR');
+        projValorElem.textContent = formatCurrency(projValor);
+        projRendimentoElem.textContent = formatCurrency(projRendimentoAcumulado);
+    }
+
+    
+    function calculateRow(row) {
+        
+        const cotas = Math.max(0, parseFloat(row.querySelector('.cotas-input').value) || 0);
+        const preco = Math.max(0, parseFloat(row.querySelector('.preco-input').value) || 0);
+        const rendimento = Math.max(0, parseFloat(row.querySelector('.rendimento-input').value) || 0);
+        
+        const valorTotal = cotas * preco;
+        const rendimentoMensal = cotas * rendimento;
+        
+        row.querySelector('.valor-total-cell').textContent = formatCurrency(valorTotal);
+        row.querySelector('.rendimento-mensal-cell').textContent = formatCurrency(rendimentoMensal);
+
+        updateTotals();
+    }
+
+    
+    function updateTotals() {
+        let totalInvestido = 0;
+        let totalRendimento = 0;
+        let totalCotas = 0;
+        
+        document.querySelectorAll('tbody tr').forEach(row => {
+            const cotas = parseFloat(row.querySelector('.cotas-input').value) || 0;
+          
+            const valor = parseFloat(row.querySelector('.valor-total-cell').textContent.replace('R$', '').replace('.', '').replace(',', '.')) || 0;
+            const rendimento = parseFloat(row.querySelector('.rendimento-mensal-cell').textContent.replace('R$', '').replace('.', '').replace(',', '.')) || 0;
+            
+            totalInvestido += valor;
+            totalRendimento += rendimento;
+            totalCotas += cotas;
+        });
+
+        totalInvestidoElem.textContent = formatCurrency(totalInvestido);
+        totalRendimentoElem.textContent = formatCurrency(totalRendimento);
+        
+        totalCotasDisplay.textContent = Math.floor(totalCotas).toLocaleString('pt-BR'); 
+
+        
+        calculateProjection(totalInvestido, totalRendimento, totalCotas);
+    }
+
+    
+    function addFiiRow() {
+        const newRow = document.createElement('tr');
+        newRow.innerHTML = `
+            <td><input type="text" class="nome-fii-input" placeholder="Ex: MXRF11"></td>
+            <td><input type="number" class="cotas-input" min="0" value="0"></td>
+            <td><input type="number" class="preco-input" min="0" step="0.01" value="10.00" placeholder="0.00"></td>
+            <td><input type="number" class="rendimento-input" min="0" step="0.01" value="0.08" placeholder="0.00"></td>
+            <td class="valor-total-cell text-right">R$ 0,00</td>
+            <td class="rendimento-mensal-cell text-right">R$ 0,00</td>
+            <td><button class="remove-btn">Remover</button></td>
+        `;
+        tableBody.appendChild(newRow);
+
+        newRow.addEventListener('input', (e) => {
+            if (e.target.tagName === 'INPUT') {
+                calculateRow(newRow);
+            }
+        });
+        
+        newRow.querySelector('.remove-btn').addEventListener('click', () => {
+            tableBody.removeChild(newRow);
+            updateTotals();
+        });
+
+        
+        calculateRow(newRow); 
+    }
+
+    addFiiBtn.addEventListener('click', addFiiRow);
+    
+    
+    monthsInput.addEventListener('input', updateTotals);
+    aporteInput.addEventListener('input', updateTotals);
+
+    
+    addFiiRow();
+</script>
+
+</body>
+</html>
